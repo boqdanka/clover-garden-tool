@@ -562,16 +562,28 @@ const HEAD_BOX = { 0: [1440, 876], 2: [1234, 1082], 3: [1234, 1082], 4: [1436, 8
 const LIME = [208, 203, 61], LIME_LINE = [95, 89, 51];
 function fontStr(f, size, dflt) { f = f || {}; return `${f.style === 'normal' || (!f.style && dflt.style === 'normal') ? '' : 'italic '}${f.weight || dflt.weight || 400} ${size}px "${f.family || dflt.family}", ${dflt.fallback}`; }
 function wrapLines(g, text, bw) { const words = text.split(/\s+/), lines = []; let cur = ''; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && g.measureText(t).width > bw) { lines.push(cur); cur = w; } else cur = t; } if (cur) lines.push(cur); return lines; }
-function paintText(g, text, x, y, bw, align, font, size, lhK, lsK, line) {   // a Figma text box: wraps inside `bw`, line height lhK x size, outline drawn outside the glyphs
+function paintText(g, text, x, y, bw, align, font, size, lhK, lsK, line, fcol, scol) {   // a Figma text box: wraps inside `bw`, line height lhK x size, outline drawn outside the glyphs
   g.font = font; g.textAlign = align; g.textBaseline = 'alphabetic'; g.lineJoin = 'miter'; g.miterLimit = 4; if (g.letterSpacing !== undefined) g.letterSpacing = (lsK * size) + 'px';
   const lh = size * lhK, lines = wrapLines(g, text, bw), m = g.measureText('Hg'), asc = m.fontBoundingBoxAscent || size * 0.9, desc = m.fontBoundingBoxDescent || size * 0.25, px = align === 'right' ? x + bw : x;
   lines.forEach((ln, i) => {
     const yy = y + i * lh + (lh - (asc + desc)) / 2 + asc;
-    if (line) { g.strokeStyle = rgbS(hexRGB(gv('headlineStroke', '#5f5933'))); g.lineWidth = line * 2; g.strokeText(ln, px, yy); }
-    g.fillStyle = rgbS(itemColor({ tg: 'headlineColor', c: LIME })); g.fillText(ln, px, yy);
+    if (line) { g.strokeStyle = scol || rgbS(hexRGB(gv('headlineStroke', '#5f5933'))); g.lineWidth = line * 2; g.strokeText(ln, px, yy); }
+    g.fillStyle = fcol || rgbS(itemColor({ tg: 'headlineColor', c: LIME })); g.fillText(ln, px, yy);
   });
 }
+const INTRO = { t: null };   // time of the first click; the two start hints ("Turn Sound On", "Click to Begin") sit on the poster until then and fade out
+function drawIntro(g, s) {
+  if (!gv('introHints', true)) return;
+  const a = INTRO.t === null ? 1 : 1 - clamp((nowS() - INTRO.t) / 0.45, 0, 1); if (a <= 0) return; if (INTRO.t !== null) S.dirty = true;
+  const lf = gv('labelFont', null) || {}, sans = fontStr({ family: lf.family, style: 'normal', weight: 600 }, 80, { family: 'Instrument Sans', style: 'normal', weight: 600, fallback: 'Helvetica, Arial, sans-serif' });
+  const hf = gv('headlineFont', null) || {}, serif = fontStr({ family: hf.family, style: 'normal', weight: 400 }, 227, { family: 'Instrument Serif', style: 'normal', weight: 400, fallback: 'Georgia, serif' });
+  g.save(); g.setTransform(s, 0, 0, s, 0, 0); g.globalAlpha = a;
+  paintText(g, 'Turn Sound On', 46, 83, 535, 'left', sans, 80, 0.8, -0.03, 0, rgbS(hexRGB(gv('introSoundColor', '#b2c246'))));
+  paintText(g, 'Click To Begin', 1234, 3029, 1082, 'right', serif, 227, 0.88, -0.03, 13.34, rgbS(hexRGB(gv('introClickColor', '#ed77c5'))), rgbS(hexRGB(gv('introClickStroke', '#596b3e'))));
+  g.restore();
+}
 function drawHeadline(g, s) {
+  drawIntro(g, s);
   if (!gv('headline', true)) return;
   const n = clamp(GAME.n, 0, 5), f = gv('headlineFont', null) || {}, size = 227, text = String(gv('f' + n, HEAD_DEF[n])).replace(/\b\w/g, (m) => m.toUpperCase());
   const lf = gv('labelFont', null) || {}, sans = fontStr(lf, 40, { family: 'Instrument Sans', style: 'normal', weight: 400, fallback: 'Helvetica, Arial, sans-serif' });
@@ -827,10 +839,10 @@ function advance() {
   if (S.paths) buildSolid(S.items, S.paths);
   stepDots(S.stepDur * gv('dotSpeed', 1));
 }
-function present(g, cw, ch) {
+function present(g, cw, ch, k) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
   if (!S.comp) return;
-  const sc = Math.min(cw / FW, ch / FH), ox = (cw - FW * sc) / 2, oy = (ch - FH * sc) / 2;
+  const sc = Math.min(cw / FW, ch / FH) * (k === undefined ? clamp(gv('posterSize', 1), 0.2, 1) : k), ox = (cw - FW * sc) / 2, oy = (ch - FH * sc) / 2;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(S.comp, ox, oy, FW * sc, FH * sc);
 }
 function loop(ts) {
@@ -841,7 +853,7 @@ function loop(ts) {
   present(ctx, canvas.width, canvas.height);
   requestAnimationFrame(loop);
 }
-canvas.addEventListener('pointerdown', () => pickClover());
+canvas.addEventListener('pointerdown', () => { if (INTRO.t === null && gv('introHints', true)) { INTRO.t = nowS(); S.dirty = true; return; } INTRO.t = INTRO.t === null ? -100 : INTRO.t; pickClover(); });
 controls.onAction && controls.onAction('pick', () => pickClover());
 controls.onAction && controls.onAction('regrow', () => { GROW.t0 = nowS() + 0.1; S.dirty = true; });
 setInterval(() => { const a = gv('autoPick', 0); if (a > 0 && nowS() - GAME.t0 > a) pickClover(); }, 500);
@@ -849,7 +861,7 @@ controls.onChange && controls.onChange('headlineFont', ensureHeadlineFont); cont
 controls.onAny((k) => { if (k !== 'canvasState') S.dirty = true; });
 window.renderHighResolution = function (hc, scale) {
   const W = Math.min(hc.width, Math.round(hc.height * FW / FH)), keep = S.comp, kfc = FC; FC = null;
-  S.comp = renderFrame(W, S.T, S.f % Math.max(1, Math.round(gv('poses', 3)))); const g = hc.getContext('2d'); present(g, hc.width, hc.height); S.comp = keep; FC = kfc;
+  S.comp = renderFrame(W, S.T, S.f % Math.max(1, Math.round(gv('poses', 3)))); const g = hc.getContext('2d'); present(g, hc.width, hc.height, 1); S.comp = keep; FC = kfc;
 };
 GROW.t0 = nowS() + 0.35;
 produce(); if (S.paths) buildSolid(S.items, S.paths);
