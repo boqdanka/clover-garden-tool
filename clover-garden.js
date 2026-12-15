@@ -235,7 +235,7 @@ function sndInit() {
   SND.bgGain = c.createGain(); SND.bgGain.gain.value = 0; SND.bgGain.connect(SND.master);
   SND.fxGain = c.createGain(); SND.fxGain.connect(SND.master);
   const names = ['bg', 'chime', 'shimmer', 'whoosh', 'tick'];
-  Promise.all(names.map((n) => fetch('sound/web/' + n + '.mp3').then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then((d) => { SND.buf[n] = d; }).catch(() => {}))).then(() => {
+  Promise.all(names.map((n) => fetch(new URL('sound/web/' + n + '.mp3', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then((d) => { SND.buf[n] = d; }).catch(() => {}))).then(() => {
     SND.loaded = true;
     if (SND.buf.bg) { const src = c.createBufferSource(); src.buffer = SND.buf.bg; src.loop = true; src.connect(SND.bgGain); src.start(); SND.bgSrc = src; }
   });
