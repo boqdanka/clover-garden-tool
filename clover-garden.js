@@ -211,7 +211,7 @@ function leafGrow(g) {   // 0..~1.08 (overshoot): how grown a leaf is right now.
 function chooseCount(force) {
   const mode = gv('leafCount', 'random'); let n;
   if (force) n = force; else if (mode !== 'random') n = parseInt(mode, 10); else {
-    const luck = gv('luck', 0.5), w = [0.02 + 0.08 * (1 - luck), 0, 0.27 - 0.12 * luck, 0.38 - 0.1 * luck, 0.25 + 0.1 * luck, 0.10 + 0.12 * luck];   // 0,(1),2,3,4,5 leaves: no leaves at all is the joke
+    const luck = gv('luck', 0.5), w = [0.10 - 0.08 * (luck - 0.5), 0, 0.28 - 0.12 * (luck - 0.5), 0.28 - 0.10 * (luck - 0.5), 0.18 + 0.10 * (luck - 0.5), 0.16 + 0.12 * (luck - 0.5)];   // 0,(1),2,3,4,5 leaves: no leaves at all is the joke
     let r = Math.random() * w.reduce((a, b) => a + b, 0); n = 2; for (let i = 0; i < 6; i++) { if (r < w[i]) { n = i; break; } r -= w[i]; }
   }
   return n;
